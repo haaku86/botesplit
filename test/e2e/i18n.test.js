@@ -107,3 +107,29 @@ test('online sign-in does not wait for IndexedDB to open', async () => {
     assert.equal(await page.locator('.boot').count(), 0);
   } finally { await ctx.close(); }
 });
+
+test('Simplified Chinese receipt recognises the discounted amount and date online and offline', async () => {
+  const { ctx, page } = await open('zh-CN');
+  try {
+    await page.goto(BASE);
+    await page.fill('[name=username]', 'ana');
+    await page.fill('[name=password]', PW);
+    await page.click('#f button');
+    await page.waitForSelector('.nav');
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await page.waitForSelector('.nav');
+    const photo = fs.readFileSync('test/e2e/fixtures/zh.png').toString('base64');
+    for (const offline of [false, true]) {
+      await ctx.setOffline(offline);
+      const result = await page.evaluate(async encoded => {
+        const { readLocally } = await import('/receipts.js');
+        const { getLocale, t } = await import('/i18n.js');
+        const image = new Blob([Uint8Array.from(atob(encoded), c => c.charCodeAt(0))], { type: 'image/png' });
+        const { amount, date } = await readLocally(image);
+        return [getLocale(), t('My AI'), amount, date];
+      }, photo);
+      assert.deepEqual(result, ['zh', '我的 AI', 9950, '2025-03-08']);
+    }
+  } finally { await ctx.close(); }
+});
